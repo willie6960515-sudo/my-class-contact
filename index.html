@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>班級電子看板 v6.2 (強制覆寫修復版)</title>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        
+        :root {
+            --board-bg: #1a3c2b;
+            --board-frame: #8d5e3c;
+            --chalk-white: #f0f0f0;
+            --chalk-yellow: #f1c40f;
+            --chalk-shadow: 2px 2px 0px rgba(0,0,0,0.15);
+            --accent-color: #f39c12; 
+            --danger-color: #e74c3c;
+            --nav-btn-hover: rgba(255,255,255,0.15);
+            /* Font Scaling Variables */
+            --left-scale: 1;
+            --right-scale: 1;
+        }
+
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; }
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            color: var(--chalk-white);
+            background-color: #f0f2f5;
+            overflow: hidden;
+        }
+
+        /* UI Components */
+        button { cursor: pointer; border: none; font-weight: 600; padding: 12px 20px; border-radius: 8px; transition: 0.2s; }
+        .btn-primary { background: #2980b9; color: #fff; }
+        .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+        .btn-secondary { background: #bdc3c7; color: #2c3e50; }
+        
+        .btn-edit { background: rgba(243, 156, 18, 0.1); color: #d35400; padding: 5px 10px; font-size: 0.9em; border: 1px solid #f39c12; }
+        .btn-edit:hover { background: rgba(243, 156, 18, 0.2); }
+        
+        .btn-danger { background: rgba(231, 76, 60, 0.1); color: var(--danger-color); padding: 5px 10px; font-size: 0.9em; border: 1px solid var(--danger-color);}
+        .btn-danger:hover { background: rgba(231, 76, 60, 0.2); }
+        
+        /* Cloud UI */
+        .cloud-bar {
+            background: #fff; padding: 15px; margin-bottom: 20px; border-radius: 12px; border: 1px solid #e0e0e0;
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+        }
+        .user-chip { display: flex; align-items: center; gap: 10px; color: #2c3e50; font-weight: bold; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #ccc; }
+        .status-dot.online { background: #2ecc71; box-shadow: 0 0 5px #2ecc71; }
+        .btn-google { background: #fff; border: 1px solid #ddd; color: #555; display: flex; align-items: center; gap: 8px; padding: 8px 16px; }
+        .btn-google:hover { background: #f8f9fa; }
+
+        /* Setup Screen */
+        .app-screen { display: none; width: 100%; height: 100%; position: absolute; top: 0; left: 0; overflow-y: auto; }
+        .app-screen.active { display: block; animation: fadeIn 0.5s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        #setup-screen { background: #f4f6f7; color: #333; }
+        .container { max-width: 900px; margin: 0 auto; padding: 40px 20px; min-height: 100vh; display: flex; flex-direction: column; justify-content: center;}
+        .setup-card { background: #fff; padding: 40px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); border: 1px solid #e0e0e0; position: relative; }
+        .header h1 { text-align: center; color: #2c3e50; margin-bottom: 10px; font-weight: 900;}
+        
+        .date-control {
+            background: #eaf2f8; padding: 15px; border-radius: 10px; margin-bottom: 20px;
+            display: flex; align-items: center; gap: 15px; border: 1px solid #d6eaf8;
+        }
+        .date-control input[type="date"] {
+            font-size: 1.2rem; color: #2980b9; font-weight: bold; padding: 8px; border: 2px solid #2980b9;
+        }
+        .nav-btn-setup {
+            background: rgba(41, 128, 185, 0.1); color: #2980b9;
+            border: 1px solid rgba(41, 128, 185, 0.3); border-radius: 8px;
+            width: 36px; height: 36px; display: flex; justify-content: center; align-items: center;
+            font-size: 1.2rem; cursor: pointer; transition: 0.2s; padding: 0;
+        }
+        .nav-btn-setup:hover { background: rgba(41, 128, 185, 0.2); transform: scale(1.05); }
+        
+        .save-indicator { font-size: 0.9em; color: #27ae60; font-weight: bold; opacity: 0; transition: opacity 0.5s; }
+        .save-indicator.show { opacity: 1; }
+
+        .control-group { margin-bottom: 25px; }
+        .control-group label { display: block; margin-bottom: 8px; font-weight: 700; color: #555; font-size: 1.1rem; border-left: 4px solid #2980b9; padding-left: 10px;}
+        input[type="text"], textarea { width: 100%; padding: 14px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 1rem; background: #fff; transition: border-color 0.2s;}
+        input:focus { border-color: #2980b9; outline: none; }
+        
+        .input-row { display: flex; gap: 10px; }
+        .setup-list { margin-top: 15px; display: flex; flex-direction: column; gap: 8px; }
+        .setup-list-item { display: flex; justify-content: space-between; align-items: center; background: #f8f9fa; padding: 10px 15px; border-radius: 6px; border: 1px solid #eee; }
+
+        /* Sync Checkbox Style */
+        .sync-option {
+            display: flex; align-items: center; margin-top: 8px; color: #e67e22; font-weight: bold; font-size: 0.95rem; cursor: pointer;
+        }
+        .sync-option input { width: auto; margin-right: 8px; cursor: pointer; transform: scale(1.2); }
+
+        /* Dashboard */
+        #dashboard-screen { 
+            background-color: var(--board-bg);
+            background-image: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            border: 20px solid var(--board-frame);
+            border-radius: 8px;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.5);
+            padding: 30px; 
+            height: 100vh; width: 100vw; 
+            box-sizing: border-box; 
+            display: none; 
+        }
+        #dashboard-screen.active { display: flex; flex-direction: column; }
+        
+        .dashboard-layout { 
+            display: flex;
+            flex-grow: 1; 
+            height: 100%; 
+            overflow: hidden; 
+        }
+
+        .chalk-panel { display: flex; flex-direction: column; height: 100%; overflow: hidden; position: relative; }
+        .left-panel { flex-shrink: 0; padding-right: 25px; }
+        .right-panel { flex-grow: 1; padding-left: 25px; }
+
+        /* Draggable Resizer */
+        .resizer {
+            width: 16px;
+            margin: 0 -8px; 
+            cursor: col-resize;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            transition: background 0.2s;
+            border-radius: 8px;
+        }
+        .resizer:hover, .resizer.dragging { background: rgba(255,255,255,0.1); }
+        .resizer-line { width: 4px; height: 50px; background: rgba(255,255,255,0.3); border-radius: 2px; }
+
+        /* Font Adjust Buttons & Headers */
+        .panel-header-container { 
+            display: flex; justify-content: space-between; align-items: flex-end; 
+            margin-bottom: 20px; border-bottom: 2px dashed rgba(255,255,255,0.2); padding-bottom: 10px; 
+        }
+        .panel-header-container.big-title { border-bottom: 3px solid rgba(255,255,255,0.3); margin-bottom: 30px; }
+        .panel-header { font-size: 1.8em; font-weight: 700; color: var(--chalk-white); text-shadow: var(--chalk-shadow); }
+        .right-panel .panel-header-container.big-title .panel-header { font-size: 2.5em; }
+
+        .font-adjust-btns { display: flex; gap: 5px; margin-bottom: 5px;}
+        .font-adjust-btns button { 
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.3); 
+            color: white; padding: 2px 10px; border-radius: 6px; font-size: 1rem; 
+            cursor: pointer; font-weight: bold; transition: 0.2s;
+        }
+        .font-adjust-btns button:hover { background: rgba(255,255,255,0.3); transform: scale(1.05);}
+        
+        .list-area { 
+            flex-grow: 1; overflow: auto; padding-right: 15px;
+        }
+        .list-area::-webkit-scrollbar { width: 8px; height: 8px; }
+        .list-area::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+
+        /* Horizontal List (Default) */
+        .list-area.horizontal {
+            display: flex; flex-direction: column; gap: 20px;
+        }
+        .list-area.horizontal .list-item {
+            line-height: 1.4; display: flex; align-items: flex-start;
+            font-weight: 700; color: var(--chalk-white); text-shadow: var(--chalk-shadow);
+            counter-increment: list-counter;
+        }
+        .list-area.horizontal .list-item::before {
+            content: counter(list-counter);
+            background-color: var(--chalk-yellow); color: #1a3c2b;
+            min-width: 40px; height: 40px; border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 24px; font-weight: 900; margin-right: 20px; margin-top: 5px;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3); flex-shrink: 0;
+        }
+
+        /* Vertical List */
+        .list-area.vertical {
+            writing-mode: vertical-rl;
+            display: flex;
+            flex-direction: column; 
+            flex-wrap: wrap;
+            align-content: flex-start;
+            gap: 30px; 
+            padding-bottom: 10px;
+        }
+        .list-area.vertical .list-item {
+            display: flex;
+            flex-direction: row; 
+            align-items: center; 
+            line-height: 1.5;
+            font-weight: 700; color: var(--chalk-white); text-shadow: var(--chalk-shadow);
+            counter-increment: list-counter;
+        }
+        .list-area.vertical .list-item::before {
+            content: counter(list-counter);
+            background-color: var(--chalk-yellow); color: #1a3c2b;
+            min-width: 40px; height: 40px; border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 24px; font-weight: 900;
+            margin-bottom: 15px; 
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3); flex-shrink: 0;
+            writing-mode: horizontal-tb; 
+        }
+        .eng-num {
+            writing-mode: horizontal-tb;
+            display: inline-block;
+            text-align: center;
+            line-height: 1;
+            padding: 0 2px;
+        }
+
+        /* Font Scaling Application */
+        .left-panel .list-item { font-size: calc(1.6em * var(--left-scale)); } 
+        .right-panel .list-item { font-size: calc(2.3em * var(--right-scale)); }
+
+        .duty-section {
+            margin-top: auto; padding-top: 20px;
+            border-top: 2px dashed rgba(255,255,255,0.3);
+            background: rgba(0,0,0,0.1); padding: 20px; border-radius: 8px;
+        }
+        .duty-label { font-size: 1.2em; opacity: 0.8; margin-bottom: 8px; display: block; }
+        .duty-content { 
+            font-size: calc(1.8em * var(--left-scale)); /* 值日生也可以稍微跟著放大縮小 */
+            font-weight: 700; color: var(--chalk-yellow); 
+            text-shadow: var(--chalk-shadow); letter-spacing: 1px;
+        }
+
+        .right-panel .list-item { margin-bottom: 15px; }
+        .right-panel .list-item::before { min-width: 55px; height: 55px; font-size: 32px; margin-top: 10px; }
+
+        /* Top Bar & Navigation */
+        .top-info-bar { 
+            display: flex; align-items: center; justify-content: space-between; 
+            padding-bottom: 20px; border-bottom: 2px solid rgba(255,255,255,0.1);
+            margin-bottom: 20px;
+        }
+        .date-navigator { display: flex; align-items: center; gap: 15px; }
+        .nav-btn {
+            background: rgba(255,255,255,0.1); color: var(--chalk-white);
+            border: 1px solid rgba(255,255,255,0.2); border-radius: 50%;
+            width: 40px; height: 40px; display: flex; justify-content: center; align-items: center;
+            font-size: 1.2em; cursor: pointer; transition: 0.2s; padding: 0;
+        }
+        .nav-btn:hover { background: var(--nav-btn-hover); transform: scale(1.1); }
+        
+        .date-display-group { text-align: center; }
+        .date-display { 
+            font-size: 1.6em; color: var(--chalk-yellow); font-weight: 700; 
+            letter-spacing: 2px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column;
+        }
+        .date-sub { font-size: 0.6em; color: rgba(255,255,255,0.7); font-weight: normal; margin-top: 5px; }
+
+        .time-box { text-align: right; }
+        .digital-clock { 
+            font-size: 2.5em; font-weight: 700; font-family: 'Noto Sans TC', monospace; 
+            line-height: 1; color: rgba(255,255,255,0.9);
+        }
+        .absentee-text { font-size: 1.8em; color: #ff6b6b; font-weight: bold; text-shadow: var(--chalk-shadow); }
+
+        #discrete-setup-btn, #fullscreen-btn, #toggle-writing-btn { 
+            position: fixed; z-index: 100; 
+            background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); 
+            border-radius: 4px; border: 1px solid rgba(255,255,255,0.2);
+            height: 40px; display: flex; justify-content: center; align-items: center; 
+            font-size: 1.2rem; transition: 0.3s;
+        }
+        #discrete-setup-btn { top: 25px; left: 25px; width: 40px; }
+        #toggle-writing-btn { top: 25px; left: 80px; padding: 0 15px; font-size: 1rem; font-weight: bold; }
+        #fullscreen-btn { bottom: 25px; right: 25px; width: 40px; }
+        #discrete-setup-btn:hover, #fullscreen-btn:hover, #toggle-writing-btn:hover { background: rgba(255,255,255,0.9); color: #333; }
+        
+        #loading-overlay { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.8); z-index:9999; justify-content:center; align-items:center; color:#333; font-weight:bold; }
+
+        @media (max-width: 900px) {
+            #dashboard-screen { padding: 15px; }
+            .dashboard-layout { flex-direction: column; gap: 20px;}
+            .left-panel { width: 100% !important; height: auto; max-height: 40vh; border-bottom: 2px dashed rgba(255,255,255,0.2); padding-bottom: 20px; padding-right: 0;}
+            .right-panel { padding-left: 0; }
+            .resizer { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading-overlay">資料同步中...</div>
+
+    <div id="setup-screen" class="app-screen active">
+        <div class="container">
+            <div class="header"><h1>🏫 班級電子看板 (縮放與直書版)</h1></div>
+            
+            <div class="cloud-bar">
+                <div class="user-chip">
+                    <span class="status-dot" id="cloud-dot"></span>
+                    <span id="cloud-status">單機模式</span>
+                </div>
+                <button id="btn-login" class="btn-google" onclick="doLogin()">Google 登入同步</button>
+                <button id="btn-logout" class="btn-secondary" style="display:none; padding:8px 16px;" onclick="doLogout()">登出</button>
+            </div>
+
+            <div class="setup-card">
+                <div class="date-control">
+                    <label style="margin:0; font-size:1.1rem; color:#555;">📅 編輯日期：</label>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <button class="nav-btn-setup" onclick="navDate(-1)" title="前一天">◀</button>
+                        <input type="date" id="setup-date-picker">
+                        <button class="nav-btn-setup" onclick="navDate(1)" title="後一天">▶</button>
+                    </div>
+                    <span id="save-indicator" class="save-indicator">✓ 已儲存</span>
+                </div>
+
+                <div class="control-group" style="display:flex; gap:20px;">
+                    <div style="flex:1;">
+                        <label>📝 請假名單</label>
+                        <input type="text" id="absent-input" placeholder="例如：王小明">
+                    </div>
+                    <div style="flex:1;">
+                        <label>🧹 值日生</label>
+                        <input type="text" id="duty-input" placeholder="例如：林小美">
+                    </div>
+                </div>
+
+                <hr style="border:0; border-top:1px solid #eee; margin: 30px 0;">
+
+                <div class="control-group">
+                    <label>📢 提醒事項 (左側)</label>
+                    <div class="input-row">
+                        <input type="text" id="left-input" placeholder="例如：明天穿運動服" onkeypress="handleEnter(event, 'left')">
+                        <button onclick="addItem('left')" class="btn-primary">新增</button>
+                    </div>
+                    <div id="left-setup-list" class="setup-list"></div>
+                </div>
+
+                <div class="control-group">
+                    <label>📌 聯絡簿 (右側)</label>
+                    <div class="input-row">
+                        <input type="text" id="right-input" placeholder="例如：國習 P.30" onkeypress="handleEnter(event, 'right')">
+                        <button onclick="addItem('right')" class="btn-primary">新增</button>
+                    </div>
+                    
+                    <label class="sync-option" title="勾選後，新增的項目會自動傳送到作業繳交系統">
+                        <input type="checkbox" id="sync-check" checked> 
+                        🔄 同步至作業繳交系統
+                    </label>
+
+                    <div id="right-setup-list" class="setup-list"></div>
+                </div>
+
+                <div style="margin-top: 40px;">
+                    <button id="enter-dashboard-btn" class="btn-primary" style="width:100%; font-size: 1.2em; padding: 15px;">進入黑板模式 ▶</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="dashboard-screen" class="app-screen">
+        <button id="discrete-setup-btn" title="返回設定">⚙</button>
+        <button id="toggle-writing-btn" title="切換直書/橫書">📝 直/橫</button>
+        
+        <div class="dashboard-layout" id="dashboard-layout">
+            <div class="chalk-panel left-panel" id="left-panel">
+                <!-- Added Font Scale Buttons to Header -->
+                <div class="panel-header-container">
+                    <div class="panel-header" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">提醒事項</div>
+                    <div class="font-adjust-btns">
+                        <button onclick="adjustFont('left', 0.1)" title="放大字體">A+</button>
+                        <button onclick="adjustFont('left', -0.1)" title="縮小字體">A-</button>
+                    </div>
+                </div>
+                
+                <div class="list-area horizontal" id="display-left-list"></div>
+                <div class="duty-section">
+                    <span class="duty-label">今日值日生</span>
+                    <div class="duty-content" id="display-duty"></div>
+                </div>
+            </div>
+
+            <!-- 可拖曳縮放分界線 -->
+            <div class="resizer" id="resizer" title="拖曳調整大小">
+                <div class="resizer-line"></div>
+            </div>
+
+            <div class="chalk-panel right-panel" id="right-panel">
+                <div class="top-info-bar">
+                    <div style="display: flex; align-items: center; gap: 30px;">
+                        <div class="date-navigator">
+                            <button class="nav-btn" onclick="navDate(-1)" title="前一天">◀</button>
+                            <div class="date-display-group">
+                                <div class="date-display" id="date-display">2026/01/01</div>
+                                <div class="date-sub" id="day-display">星期一</div>
+                            </div>
+                            <button class="nav-btn" onclick="navDate(1)" title="後一天">▶</button>
+                        </div>
+                        <div class="absentee-text" id="display-absent">全勤</div>
+                    </div>
+
+                    <div class="time-box">
+                        <div class="digital-clock" id="digital-clock">00:00</div>
+                    </div>
+                </div>
+
+                <!-- Added Font Scale Buttons to Header -->
+                <div class="panel-header-container big-title">
+                    <div class="panel-header" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">今日聯絡簿</div>
+                    <div class="font-adjust-btns">
+                        <button onclick="adjustFont('right', 0.1)" title="放大字體">A+</button>
+                        <button onclick="adjustFont('right', -0.1)" title="縮小字體">A-</button>
+                    </div>
+                </div>
+
+                <div class="list-area horizontal" id="display-right-list"></div>
+            </div>
+        </div>
+
+        <button id="fullscreen-btn" title="全螢幕">⛶</button>
+    </div>
+
+    <script>
+        // ------------------------------------------------------------------
+        // ★★★ 請填入您的 Firebase 設定碼 (與作業 App 相同) ★★★
+        // ------------------------------------------------------------------
+        const userFirebaseConfig = {
+            apiKey: "AIzaSyC8ri0BEKk9hSzSZjq760eWHyNwo9Z2vqE",
+            authDomain: "myhomeworktracker-bbcc3.firebaseapp.com",
+            projectId: "myhomeworktracker-bbcc3",
+            storageBucket: "myhomeworktracker-bbcc3.firebasestorage.app",
+            messagingSenderId: "468701070411",
+            appId: "1:468701070411:web:95d9b588c37ed217aef9ce"
+        };
+        // ------------------------------------------------------------------
+
+        // --- STATE ---
+        let currentDateStr = "";
+        let currentData = { leftList: [], rightList: [], absentText: "", dutyText: "" };
+        let allLocalData = {}; 
+        
+        let db = null;
+        let auth = null;
+        let user = null;
+        let isCloud = false;
+        let unsubscribe = null;
+
+        // 佈局、排版與字體大小狀態
+        const LOCAL_KEY = 'blackboard_v4_data';
+        let splitRatio = localStorage.getItem('board_split_ratio') ? parseFloat(localStorage.getItem('board_split_ratio')) : 35;
+        let writingMode = localStorage.getItem('board_writing_mode') || 'horizontal';
+        
+        let leftFontScale = parseFloat(localStorage.getItem('board_left_scale')) || 1;
+        let rightFontScale = parseFloat(localStorage.getItem('board_right_scale')) || 1;
+
+        // --- DOM ---
+        const els = {
+            setupDatePicker: document.getElementById('setup-date-picker'),
+            saveIndicator: document.getElementById('save-indicator'),
+            leftInput: document.getElementById('left-input'),
+            rightInput: document.getElementById('right-input'),
+            absentInput: document.getElementById('absent-input'),
+            dutyInput: document.getElementById('duty-input'),
+            syncCheck: document.getElementById('sync-check'),
+            leftSetupList: document.getElementById('left-setup-list'),
+            rightSetupList: document.getElementById('right-setup-list'),
+            displayLeft: document.getElementById('display-left-list'),
+            displayRight: document.getElementById('display-right-list'),
+            displayDuty: document.getElementById('display-duty'),
+            displayAbsent: document.getElementById('display-absent'),
+            dateDisplay: document.getElementById('date-display'),
+            dayDisplay: document.getElementById('day-display'),
+            digitalClock: document.getElementById('digital-clock'),
+            cloudStatus: document.getElementById('cloud-status'),
+            cloudDot: document.getElementById('cloud-dot'),
+            btnLogin: document.getElementById('btn-login'),
+            btnLogout: document.getElementById('btn-logout'),
+            loading: document.getElementById('loading-overlay'),
+            setupScreen: document.getElementById('setup-screen'),
+            dashboardScreen: document.getElementById('dashboard-screen'),
+            
+            // 縮放與排版 DOM
+            leftPanel: document.getElementById('left-panel'),
+            dashboardLayout: document.getElementById('dashboard-layout'),
+            resizer: document.getElementById('resizer'),
+            toggleWritingBtn: document.getElementById('toggle-writing-btn')
+        };
+
+        window.onload = () => {
+            initDate();
+            initApp();
+            applySplitRatio();
+            applyFontScales(); // Apply saved font scales
+            setInterval(updateClock, 1000);
+        };
+
+        // --- FONT SCALING LOGIC ---
+        function applyFontScales() {
+            document.documentElement.style.setProperty('--left-scale', leftFontScale);
+            document.documentElement.style.setProperty('--right-scale', rightFontScale);
+        }
+
+        window.adjustFont = function(side, delta) {
+            if (side === 'left') {
+                leftFontScale = Math.max(0.5, Math.min(3, leftFontScale + delta));
+                localStorage.setItem('board_left_scale', leftFontScale);
+            } else {
+                rightFontScale = Math.max(0.5, Math.min(3, rightFontScale + delta));
+                localStorage.setItem('board_right_scale', rightFontScale);
+            }
+            applyFontScales();
+        };
+
+        // --- RESIZER LOGIC ---
+        function applySplitRatio() {
+            els.leftPanel.style.width = `calc(${splitRatio}% - 8px)`;
+        }
+
+        let isDragging = false;
+        const startDrag = (e) => {
+            isDragging = true;
+            els.resizer.classList.add('dragging');
+            document.body.style.cursor = 'col-resize';
+        };
+        const doDrag = (e) => {
+            if (!isDragging) return;
+            let clientX = e.type.includes('mouse') ? e.clientX : e.touches[0].clientX;
+            const containerRect = els.dashboardLayout.getBoundingClientRect();
+            let newRatio = ((clientX - containerRect.left) / containerRect.width) * 100;
+            newRatio = Math.max(15, Math.min(newRatio, 85)); 
+            splitRatio = newRatio;
+            applySplitRatio();
+        };
+        const endDrag = () => {
+            if (isDragging) {
+                isDragging = false;
+                els.resizer.classList.remove('dragging');
+                document.body.style.cursor = '';
+                localStorage.setItem('board_split_ratio', splitRatio);
+            }
+        };
+
+        els.resizer.addEventListener('mousedown', startDrag);
+        els.resizer.addEventListener('touchstart', startDrag, {passive: true});
+        document.addEventListener('mousemove', doDrag);
+        document.addEventListener('touchmove', doDrag, {passive: true});
+        document.addEventListener('mouseup', endDrag);
+        document.addEventListener('touchend', endDrag);
+
+        // --- WRITING MODE LOGIC ---
+        els.toggleWritingBtn.addEventListener('click', () => {
+            writingMode = writingMode === 'horizontal' ? 'vertical' : 'horizontal';
+            localStorage.setItem('board_writing_mode', writingMode);
+            renderDashboardUI();
+        });
+
+        function formatVerticalText(text) {
+            if (writingMode === 'horizontal') return null; 
+            
+            const fragment = document.createDocumentFragment();
+            const parts = text.split(/([a-zA-Z0-9.]+)/g);
+            
+            parts.forEach(part => {
+                if (/^[a-zA-Z0-9.]+$/.test(part)) {
+                    const span = document.createElement('span');
+                    span.className = 'eng-num';
+                    span.textContent = part;
+                    fragment.appendChild(span);
+                } else {
+                    fragment.appendChild(document.createTextNode(part));
+                }
+            });
+            return fragment;
+        }
+
+        // --- INIT ---
+        function initDate() {
+            const today = new Date();
+            const offset = today.getTimezoneOffset() * 60000;
+            currentDateStr = (new Date(today - offset)).toISOString().slice(0, 10);
+            els.setupDatePicker.value = currentDateStr;
+        }
+
+        function initApp() {
+            const stored = localStorage.getItem(LOCAL_KEY);
+            if(stored) allLocalData = JSON.parse(stored);
+            loadDataForDate(currentDateStr);
+
+            if (typeof firebase !== 'undefined' && Object.keys(userFirebaseConfig).length > 0) {
+                try {
+                    firebase.initializeApp(userFirebaseConfig);
+                    auth = firebase.auth();
+                    db = firebase.firestore();
+                    auth.onAuthStateChanged((u) => {
+                        if (u) { user = u; handleLoginSuccess(u); }
+                        else { user = null; handleLogoutSuccess(); }
+                    });
+                } catch(e) { console.error(e); }
+            }
+        }
+
+        // --- CORE LOGIC ---
+        function loadDataForDate(date) {
+            currentDateStr = date;
+            els.setupDatePicker.value = date;
+            
+            // Reset view
+            currentData = { leftList: [], rightList: [], absentText: "", dutyText: "" };
+
+            if(isCloud && user) {
+                if(unsubscribe) unsubscribe();
+                const docRef = db.collection('users').doc(user.uid).collection('board_records').doc(date);
+                els.loading.style.display = 'flex';
+                unsubscribe = docRef.onSnapshot(doc => {
+                    if(doc.exists) currentData = doc.data();
+                    renderSetupUI();
+                    renderDashboardUI();
+                    els.loading.style.display = 'none';
+                });
+            } else {
+                if(allLocalData[date]) currentData = JSON.parse(JSON.stringify(allLocalData[date]));
+                renderSetupUI();
+                renderDashboardUI();
+            }
+        }
+
+        function saveData() {
+            showSaving();
+            if(isCloud && user) {
+                const docRef = db.collection('users').doc(user.uid).collection('board_records').doc(currentDateStr);
+                // 移除 { merge: true } 以確保空陣列能正確覆寫雲端上的資料
+                docRef.set(currentData);
+            } else {
+                allLocalData[currentDateStr] = currentData;
+                localStorage.setItem(LOCAL_KEY, JSON.stringify(allLocalData));
+            }
+            renderDashboardUI();
+        }
+
+        function syncToHomeworkApp(taskName) {
+            if (!isCloud || !user) return; 
+            
+            const newAssignment = {
+                id: `assign_${currentDateStr}_${Date.now()}`,
+                name: taskName,
+                records: {}
+            };
+
+            const homeworkRef = db.collection('users').doc(user.uid).collection('daily_records').doc(currentDateStr);
+
+            homeworkRef.set({
+                assignments: firebase.firestore.FieldValue.arrayUnion(newAssignment)
+            }, { merge: true })
+            .then(() => {
+                console.log(`✅ 已同步作業 "${taskName}" 到作業系統`);
+                showSaving("已同步至作業系統！");
+            })
+            .catch((e) => {
+                console.error("同步失敗:", e);
+                alert("同步至作業系統失敗，請檢查網路。");
+            });
+        }
+
+        // --- RENDER ---
+        function renderSetupUI() {
+            els.absentInput.value = currentData.absentText || "";
+            els.dutyInput.value = currentData.dutyText || "";
+            
+            els.leftSetupList.innerHTML = '';
+            (currentData.leftList || []).forEach((item, idx) => {
+                els.leftSetupList.innerHTML += `
+                <div class="setup-list-item">
+                    <span><b style="color:#2980b9">${idx+1}.</b> ${item}</span>
+                    <div style="display:flex; gap:5px;">
+                        <button class="btn-edit" onclick="editItem('left', ${idx})">編輯</button>
+                        <button class="btn-danger" onclick="removeItem('left', ${idx})">刪除</button>
+                    </div>
+                </div>`;
+            });
+
+            els.rightSetupList.innerHTML = '';
+            (currentData.rightList || []).forEach((item, idx) => {
+                els.rightSetupList.innerHTML += `
+                <div class="setup-list-item">
+                    <span><b style="color:#2980b9">${idx+1}.</b> ${item}</span>
+                    <div style="display:flex; gap:5px;">
+                        <button class="btn-edit" onclick="editItem('right', ${idx})">編輯</button>
+                        <button class="btn-danger" onclick="removeItem('right', ${idx})">刪除</button>
+                    </div>
+                </div>`;
+            });
+        }
+
+        function renderDashboardUI() {
+            const dateObj = new Date(currentDateStr);
+            const days = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+            els.dateDisplay.textContent = currentDateStr.replace(/-/g, '/');
+            els.dayDisplay.textContent = days[dateObj.getDay()];
+
+            els.displayDuty.textContent = currentData.dutyText || "無";
+            els.displayAbsent.textContent = currentData.absentText ? `請假：${currentData.absentText}` : "全勤";
+            
+            renderBoardList(els.displayLeft, currentData.leftList, "(無提醒)");
+            renderBoardList(els.displayRight, currentData.rightList, "(今日無作業)");
+        }
+
+        function renderBoardList(container, list, emptyMsg) {
+            container.innerHTML = '';
+            
+            if (writingMode === 'vertical') {
+                container.classList.add('vertical');
+                container.classList.remove('horizontal');
+            } else {
+                container.classList.add('horizontal');
+                container.classList.remove('vertical');
+            }
+
+            if(!list || list.length === 0) {
+                container.innerHTML = `<div style="opacity:0.5; font-size:1.5rem; margin-top:10px;">${emptyMsg}</div>`;
+            } else {
+                list.forEach(item => {
+                    const el = document.createElement('div');
+                    el.className = 'list-item';
+                    
+                    if (writingMode === 'horizontal') {
+                        el.textContent = item;
+                    } else {
+                        el.appendChild(formatVerticalText(item));
+                    }
+                    
+                    container.appendChild(el);
+                });
+            }
+        }
+
+        // --- INTERACTIONS ---
+        window.addItem = function(side) {
+            const input = side === 'left' ? els.leftInput : els.rightInput;
+            const val = input.value.trim();
+            if(val) {
+                if(side === 'left') {
+                    if(!currentData.leftList) currentData.leftList = [];
+                    currentData.leftList.push(val);
+                } else {
+                    if(!currentData.rightList) currentData.rightList = [];
+                    currentData.rightList.push(val);
+                    
+                    if(els.syncCheck.checked && isCloud) {
+                        syncToHomeworkApp(val);
+                    } else if (els.syncCheck.checked && !isCloud) {
+                        alert("⚠️ 提醒：請先登入 Google，才能同步到作業系統喔！");
+                    }
+                }
+                input.value = '';
+                saveData();
+                renderSetupUI();
+                input.focus();
+            }
+        }
+
+        window.removeItem = function(side, idx) {
+            if(side === 'left') {
+                currentData.leftList.splice(idx, 1);
+            } else {
+                currentData.rightList.splice(idx, 1);
+                if(isCloud) {
+                    alert("已從看板刪除此項目。\n\n⚠️ 溫馨提醒：\n如果您稍早有將此項目「同步到作業繳交系統」，請您前往【作業繳交紀錄 Web App】點擊該作業旁邊的「紅色垃圾桶 🗑️」來進行刪除喔！\n(為保護學生的點名紀錄不被誤刪，看板不支援自動刪除作業系統內的項目)");
+                }
+            }
+            saveData();
+            renderSetupUI();
+        }
+
+        window.editItem = function(side, idx) {
+            const list = side === 'left' ? currentData.leftList : currentData.rightList;
+            const currentVal = list[idx];
+            
+            const newVal = prompt('請修改內容：', currentVal);
+            
+            if (newVal !== null && newVal.trim() !== '') {
+                list[idx] = newVal.trim();
+                saveData();
+                renderSetupUI();
+                
+                if (side === 'right' && isCloud) {
+                    showSaving("看板已更新！(若要更改作業名稱，請至作業系統修改)");
+                }
+            }
+        }
+
+        window.handleEnter = function(e, side) {
+            if(e.key === 'Enter') window.addItem(side);
+        }
+
+        window.navDate = function(delta) {
+            const d = new Date(currentDateStr);
+            d.setDate(d.getDate() + delta);
+            const offset = d.getTimezoneOffset() * 60000;
+            const newDateStr = (new Date(d - offset)).toISOString().slice(0, 10);
+            loadDataForDate(newDateStr);
+        }
+
+        // Setup Listeners
+        els.setupDatePicker.addEventListener('change', (e) => loadDataForDate(e.target.value));
+        els.absentInput.addEventListener('change', () => { currentData.absentText = els.absentInput.value; saveData(); });
+        els.dutyInput.addEventListener('change', () => { currentData.dutyText = els.dutyInput.value; saveData(); });
+
+        // Cloud Auth
+        window.doLogin = function() {
+            if (window.location.protocol === 'file:') return alert("請上傳至 Netlify！");
+            const p = new firebase.auth.GoogleAuthProvider();
+            auth.signInWithPopup(p).catch(e => alert(e.message));
+        }
+        window.doLogout = function() { auth.signOut(); }
+
+        function handleLoginSuccess(u) {
+            isCloud = true;
+            els.cloudStatus.textContent = `已連線: ${u.displayName}`;
+            els.cloudStatus.style.color = '#2ecc71';
+            els.cloudDot.classList.add('online');
+            els.btnLogin.style.display = 'none';
+            els.btnLogout.style.display = 'block';
+            loadDataForDate(currentDateStr);
+        }
+
+        function handleLogoutSuccess() {
+            isCloud = false;
+            if(unsubscribe) unsubscribe();
+            els.cloudStatus.textContent = "單機模式";
+            els.cloudStatus.style.color = '#555';
+            els.cloudDot.classList.remove('online');
+            els.btnLogin.style.display = 'block';
+            els.btnLogout.style.display = 'none';
+            loadDataForDate(currentDateStr);
+        }
+
+        function showSaving(msg = "✓ 已儲存") {
+            els.saveIndicator.textContent = msg;
+            els.saveIndicator.classList.add('show');
+            setTimeout(() => els.saveIndicator.classList.remove('show'), 2000);
+        }
+
+        // Misc
+        document.getElementById('enter-dashboard-btn').addEventListener('click', () => {
+            els.setupScreen.classList.remove('active');
+            els.dashboardScreen.classList.add('active');
+            if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(()=>{});
+        });
+        document.getElementById('discrete-setup-btn').addEventListener('click', () => {
+            els.dashboardScreen.classList.remove('active');
+            els.setupScreen.classList.add('active');
+            if (document.exitFullscreen && document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+        });
+        function updateClock() {
+            const now = new Date();
+            const h = now.getHours().toString().padStart(2,'0');
+            const m = now.getMinutes().toString().padStart(2,'0');
+            els.digitalClock.textContent = `${h}:${m}`;
+        }
+        document.getElementById('fullscreen-btn').addEventListener('click', () => {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else if (document.exitFullscreen) document.exitFullscreen();
+        });
+    </script>
+</body>
+</html>
