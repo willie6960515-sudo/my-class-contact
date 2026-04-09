@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>班級電子看板 v6.2 (強制覆寫修復版)</title>
+    <title>班級電子看板 v6.3 (精準請假連動版)</title>
     
     <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
@@ -42,6 +42,7 @@
         .btn-primary { background: #2980b9; color: #fff; }
         .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
         .btn-secondary { background: #bdc3c7; color: #2c3e50; }
+        .btn-secondary:hover { background: #aab7b8; }
         
         .btn-edit { background: rgba(243, 156, 18, 0.1); color: #d35400; padding: 5px 10px; font-size: 0.9em; border: 1px solid #f39c12; }
         .btn-edit:hover { background: rgba(243, 156, 18, 0.2); }
@@ -97,7 +98,6 @@
         .setup-list { margin-top: 15px; display: flex; flex-direction: column; gap: 8px; }
         .setup-list-item { display: flex; justify-content: space-between; align-items: center; background: #f8f9fa; padding: 10px 15px; border-radius: 6px; border: 1px solid #eee; }
 
-        /* Sync Checkbox Style */
         .sync-option {
             display: flex; align-items: center; margin-top: 8px; color: #e67e22; font-weight: bold; font-size: 0.95rem; cursor: pointer;
         }
@@ -118,28 +118,15 @@
         }
         #dashboard-screen.active { display: flex; flex-direction: column; }
         
-        .dashboard-layout { 
-            display: flex;
-            flex-grow: 1; 
-            height: 100%; 
-            overflow: hidden; 
-        }
-
+        .dashboard-layout { display: flex; flex-grow: 1; height: 100%; overflow: hidden; }
         .chalk-panel { display: flex; flex-direction: column; height: 100%; overflow: hidden; position: relative; }
         .left-panel { flex-shrink: 0; padding-right: 25px; }
         .right-panel { flex-grow: 1; padding-left: 25px; }
 
         /* Draggable Resizer */
         .resizer {
-            width: 16px;
-            margin: 0 -8px; 
-            cursor: col-resize;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            z-index: 10;
-            transition: background 0.2s;
-            border-radius: 8px;
+            width: 16px; margin: 0 -8px; cursor: col-resize; display: flex;
+            justify-content: center; align-items: center; z-index: 10; transition: background 0.2s; border-radius: 8px;
         }
         .resizer:hover, .resizer.dragging { background: rgba(255,255,255,0.1); }
         .resizer-line { width: 4px; height: 50px; background: rgba(255,255,255,0.3); border-radius: 2px; }
@@ -161,16 +148,12 @@
         }
         .font-adjust-btns button:hover { background: rgba(255,255,255,0.3); transform: scale(1.05);}
         
-        .list-area { 
-            flex-grow: 1; overflow: auto; padding-right: 15px;
-        }
+        .list-area { flex-grow: 1; overflow: auto; padding-right: 15px; }
         .list-area::-webkit-scrollbar { width: 8px; height: 8px; }
         .list-area::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
 
-        /* Horizontal List (Default) */
-        .list-area.horizontal {
-            display: flex; flex-direction: column; gap: 20px;
-        }
+        /* Horizontal List */
+        .list-area.horizontal { display: flex; flex-direction: column; gap: 20px; }
         .list-area.horizontal .list-item {
             line-height: 1.4; display: flex; align-items: flex-start;
             font-weight: 700; color: var(--chalk-white); text-shadow: var(--chalk-shadow);
@@ -187,64 +170,43 @@
 
         /* Vertical List */
         .list-area.vertical {
-            writing-mode: vertical-rl;
-            display: flex;
-            flex-direction: column; 
-            flex-wrap: wrap;
-            align-content: flex-start;
-            gap: 30px; 
-            padding-bottom: 10px;
+            writing-mode: vertical-rl; display: flex; flex-direction: column; 
+            flex-wrap: wrap; align-content: flex-start; gap: 30px; padding-bottom: 10px;
         }
         .list-area.vertical .list-item {
-            display: flex;
-            flex-direction: row; 
-            align-items: center; 
-            line-height: 1.5;
+            display: flex; flex-direction: row; align-items: center; line-height: 1.5;
             font-weight: 700; color: var(--chalk-white); text-shadow: var(--chalk-shadow);
             counter-increment: list-counter;
         }
         .list-area.vertical .list-item::before {
-            content: counter(list-counter);
-            background-color: var(--chalk-yellow); color: #1a3c2b;
+            content: counter(list-counter); background-color: var(--chalk-yellow); color: #1a3c2b;
             min-width: 40px; height: 40px; border-radius: 50%;
             display: flex; justify-content: center; align-items: center;
-            font-size: 24px; font-weight: 900;
-            margin-bottom: 15px; 
-            box-shadow: 2px 2px 5px rgba(0,0,0,0.3); flex-shrink: 0;
-            writing-mode: horizontal-tb; 
+            font-size: 24px; font-weight: 900; margin-bottom: 15px; 
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3); flex-shrink: 0; writing-mode: horizontal-tb; 
         }
-        .eng-num {
-            writing-mode: horizontal-tb;
-            display: inline-block;
-            text-align: center;
-            line-height: 1;
-            padding: 0 2px;
-        }
+        .eng-num { writing-mode: horizontal-tb; display: inline-block; text-align: center; line-height: 1; padding: 0 2px; }
 
-        /* Font Scaling Application */
         .left-panel .list-item { font-size: calc(1.6em * var(--left-scale)); } 
         .right-panel .list-item { font-size: calc(2.3em * var(--right-scale)); }
 
         .duty-section {
-            margin-top: auto; padding-top: 20px;
-            border-top: 2px dashed rgba(255,255,255,0.3);
+            margin-top: auto; padding-top: 20px; border-top: 2px dashed rgba(255,255,255,0.3);
             background: rgba(0,0,0,0.1); padding: 20px; border-radius: 8px;
         }
         .duty-label { font-size: 1.2em; opacity: 0.8; margin-bottom: 8px; display: block; }
         .duty-content { 
-            font-size: calc(1.8em * var(--left-scale)); /* 值日生也可以稍微跟著放大縮小 */
-            font-weight: 700; color: var(--chalk-yellow); 
-            text-shadow: var(--chalk-shadow); letter-spacing: 1px;
+            font-size: calc(1.8em * var(--left-scale)); 
+            font-weight: 700; color: var(--chalk-yellow); text-shadow: var(--chalk-shadow); letter-spacing: 1px;
         }
 
         .right-panel .list-item { margin-bottom: 15px; }
         .right-panel .list-item::before { min-width: 55px; height: 55px; font-size: 32px; margin-top: 10px; }
 
-        /* Top Bar & Navigation */
+        /* Top Bar */
         .top-info-bar { 
             display: flex; align-items: center; justify-content: space-between; 
-            padding-bottom: 20px; border-bottom: 2px solid rgba(255,255,255,0.1);
-            margin-bottom: 20px;
+            padding-bottom: 20px; border-bottom: 2px solid rgba(255,255,255,0.1); margin-bottom: 20px;
         }
         .date-navigator { display: flex; align-items: center; gap: 15px; }
         .nav-btn {
@@ -256,26 +218,16 @@
         .nav-btn:hover { background: var(--nav-btn-hover); transform: scale(1.1); }
         
         .date-display-group { text-align: center; }
-        .date-display { 
-            font-size: 1.6em; color: var(--chalk-yellow); font-weight: 700; 
-            letter-spacing: 2px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
-            display: flex; flex-direction: column;
-        }
+        .date-display { font-size: 1.6em; color: var(--chalk-yellow); font-weight: 700; letter-spacing: 2px; text-shadow: 1px 1px 2px rgba(0,0,0,0.5); display: flex; flex-direction: column; }
         .date-sub { font-size: 0.6em; color: rgba(255,255,255,0.7); font-weight: normal; margin-top: 5px; }
 
         .time-box { text-align: right; }
-        .digital-clock { 
-            font-size: 2.5em; font-weight: 700; font-family: 'Noto Sans TC', monospace; 
-            line-height: 1; color: rgba(255,255,255,0.9);
-        }
+        .digital-clock { font-size: 2.5em; font-weight: 700; font-family: 'Noto Sans TC', monospace; line-height: 1; color: rgba(255,255,255,0.9); }
         .absentee-text { font-size: 1.8em; color: #ff6b6b; font-weight: bold; text-shadow: var(--chalk-shadow); }
 
         #discrete-setup-btn, #fullscreen-btn, #toggle-writing-btn { 
-            position: fixed; z-index: 100; 
-            background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); 
-            border-radius: 4px; border: 1px solid rgba(255,255,255,0.2);
-            height: 40px; display: flex; justify-content: center; align-items: center; 
-            font-size: 1.2rem; transition: 0.3s;
+            position: fixed; z-index: 100; background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); 
+            border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); height: 40px; display: flex; justify-content: center; align-items: center; font-size: 1.2rem; transition: 0.3s;
         }
         #discrete-setup-btn { top: 25px; left: 25px; width: 40px; }
         #toggle-writing-btn { top: 25px; left: 80px; padding: 0 15px; font-size: 1rem; font-weight: bold; }
@@ -283,6 +235,15 @@
         #discrete-setup-btn:hover, #fullscreen-btn:hover, #toggle-writing-btn:hover { background: rgba(255,255,255,0.9); color: #333; }
         
         #loading-overlay { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.8); z-index:9999; justify-content:center; align-items:center; color:#333; font-weight:bold; }
+
+        /* Modal Styles for Absentee Selection */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 2000; justify-content: center; align-items: center; backdrop-filter: blur(2px);}
+        .modal-content { background: #fff; padding: 25px; border-radius: 12px; width: 90%; max-width: 500px; max-height: 80vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.2);}
+        .seat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(45px, 1fr)); gap: 8px; margin-top: 15px; margin-bottom: 20px;}
+        .seat-btn { padding: 10px 5px; border-radius: 8px; border: 2px solid #ecf0f1; background: #f8f9fa; cursor: pointer; font-weight: bold; text-align: center; transition: 0.1s; font-size: 1.1rem; color: #2c3e50;}
+        .seat-btn:hover { border-color: #bdc3c7; background: #eaeaec;}
+        .seat-btn.selected { background: #e74c3c; color: white; border-color: #c0392b; transform: scale(1.05); box-shadow: 0 4px 10px rgba(231,76,60,0.3);}
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #eee; padding-top: 15px;}
 
         @media (max-width: 900px) {
             #dashboard-screen { padding: 15px; }
@@ -299,7 +260,7 @@
 
     <div id="setup-screen" class="app-screen active">
         <div class="container">
-            <div class="header"><h1>🏫 班級電子看板 (縮放與直書版)</h1></div>
+            <div class="header"><h1>🏫 班級電子看板 (v6.3 精準請假)</h1></div>
             
             <div class="cloud-bar">
                 <div class="user-chip">
@@ -321,12 +282,16 @@
                     <span id="save-indicator" class="save-indicator">✓ 已儲存</span>
                 </div>
 
-                <div class="control-group" style="display:flex; gap:20px;">
-                    <div style="flex:1;">
-                        <label>📝 請假名單</label>
-                        <input type="text" id="absent-input" placeholder="例如：王小明">
+                <div class="control-group" style="display:flex; gap:20px; flex-wrap: wrap;">
+                    <!-- 全新的請假座號按鈕 -->
+                    <div style="flex:1; min-width: 250px;">
+                        <label>📝 請假名單 (座號連動)</label>
+                        <div style="display:flex; align-items:center; gap:10px; background: #fff; padding: 6px; border-radius: 8px; border: 2px solid #e0e0e0;">
+                            <button id="btn-open-absent" class="btn-secondary" style="padding: 8px 15px;">選擇座號</button>
+                            <span id="setup-absent-display" style="font-weight:bold; color:#e74c3c; flex-grow:1; font-size:1.1rem; padding-left: 5px;">無</span>
+                        </div>
                     </div>
-                    <div style="flex:1;">
+                    <div style="flex:1; min-width: 250px;">
                         <label>🧹 值日生</label>
                         <input type="text" id="duty-input" placeholder="例如：林小美">
                     </div>
@@ -365,13 +330,25 @@
         </div>
     </div>
 
+    <!-- 請假選擇 Modal -->
+    <div id="absent-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h3 style="margin-top:0; color:#2c3e50; font-size:1.5rem; border-bottom: 2px solid #eee; padding-bottom: 10px;">請點選請假座號</h3>
+            <p style="color:#7f8c8d; font-size:0.9rem; margin-top:5px;">選取的學生將會連動至作業系統，自動開啟請假防護罩。</p>
+            <div id="seat-grid" class="seat-grid"></div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeAbsentModal()">取消</button>
+                <button class="btn-primary" style="background:#e74c3c;" onclick="confirmAbsentModal()">確認套用</button>
+            </div>
+        </div>
+    </div>
+
     <div id="dashboard-screen" class="app-screen">
         <button id="discrete-setup-btn" title="返回設定">⚙</button>
         <button id="toggle-writing-btn" title="切換直書/橫書">📝 直/橫</button>
         
         <div class="dashboard-layout" id="dashboard-layout">
             <div class="chalk-panel left-panel" id="left-panel">
-                <!-- Added Font Scale Buttons to Header -->
                 <div class="panel-header-container">
                     <div class="panel-header" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">提醒事項</div>
                     <div class="font-adjust-btns">
@@ -387,7 +364,6 @@
                 </div>
             </div>
 
-            <!-- 可拖曳縮放分界線 -->
             <div class="resizer" id="resizer" title="拖曳調整大小">
                 <div class="resizer-line"></div>
             </div>
@@ -411,7 +387,6 @@
                     </div>
                 </div>
 
-                <!-- Added Font Scale Buttons to Header -->
                 <div class="panel-header-container big-title">
                     <div class="panel-header" style="margin-bottom:0; border-bottom:none; padding-bottom:0;">今日聯絡簿</div>
                     <div class="font-adjust-btns">
@@ -428,9 +403,6 @@
     </div>
 
     <script>
-        // ------------------------------------------------------------------
-        // ★★★ 請填入您的 Firebase 設定碼 (與作業 App 相同) ★★★
-        // ------------------------------------------------------------------
         const userFirebaseConfig = {
             apiKey: "AIzaSyC8ri0BEKk9hSzSZjq760eWHyNwo9Z2vqE",
             authDomain: "myhomeworktracker-bbcc3.firebaseapp.com",
@@ -439,12 +411,12 @@
             messagingSenderId: "468701070411",
             appId: "1:468701070411:web:95d9b588c37ed217aef9ce"
         };
-        // ------------------------------------------------------------------
 
         // --- STATE ---
         let currentDateStr = "";
-        let currentData = { leftList: [], rightList: [], absentText: "", dutyText: "" };
+        let currentData = { leftList: [], rightList: [], absentText: "", dutyText: "", absentSeats: [] };
         let allLocalData = {}; 
+        let tempAbsentSeats = []; // 暫存 Modal 中選擇的座號
         
         let db = null;
         let auth = null;
@@ -452,7 +424,6 @@
         let isCloud = false;
         let unsubscribe = null;
 
-        // 佈局、排版與字體大小狀態
         const LOCAL_KEY = 'blackboard_v4_data';
         let splitRatio = localStorage.getItem('board_split_ratio') ? parseFloat(localStorage.getItem('board_split_ratio')) : 35;
         let writingMode = localStorage.getItem('board_writing_mode') || 'horizontal';
@@ -466,7 +437,6 @@
             saveIndicator: document.getElementById('save-indicator'),
             leftInput: document.getElementById('left-input'),
             rightInput: document.getElementById('right-input'),
-            absentInput: document.getElementById('absent-input'),
             dutyInput: document.getElementById('duty-input'),
             syncCheck: document.getElementById('sync-check'),
             leftSetupList: document.getElementById('left-setup-list'),
@@ -485,21 +455,64 @@
             loading: document.getElementById('loading-overlay'),
             setupScreen: document.getElementById('setup-screen'),
             dashboardScreen: document.getElementById('dashboard-screen'),
-            
-            // 縮放與排版 DOM
             leftPanel: document.getElementById('left-panel'),
             dashboardLayout: document.getElementById('dashboard-layout'),
             resizer: document.getElementById('resizer'),
-            toggleWritingBtn: document.getElementById('toggle-writing-btn')
+            toggleWritingBtn: document.getElementById('toggle-writing-btn'),
+            // Modal DOM
+            btnOpenAbsent: document.getElementById('btn-open-absent'),
+            setupAbsentDisplay: document.getElementById('setup-absent-display'),
+            absentModal: document.getElementById('absent-modal'),
+            seatGrid: document.getElementById('seat-grid')
         };
 
         window.onload = () => {
             initDate();
             initApp();
             applySplitRatio();
-            applyFontScales(); // Apply saved font scales
+            applyFontScales();
             setInterval(updateClock, 1000);
         };
+
+        // --- ABSENT MODAL LOGIC ---
+        els.btnOpenAbsent.addEventListener('click', openAbsentModal);
+
+        function openAbsentModal() {
+            tempAbsentSeats = currentData.absentSeats ? [...currentData.absentSeats] : [];
+            renderSeatGrid();
+            els.absentModal.style.display = 'flex';
+        }
+
+        function closeAbsentModal() {
+            els.absentModal.style.display = 'none';
+        }
+
+        function renderSeatGrid() {
+            els.seatGrid.innerHTML = '';
+            for(let i = 1; i <= 45; i++) { // 預設提供 45 號供選擇
+                const btn = document.createElement('div');
+                btn.className = `seat-btn ${tempAbsentSeats.includes(i) ? 'selected' : ''}`;
+                btn.textContent = i;
+                btn.onclick = () => {
+                    if(tempAbsentSeats.includes(i)) {
+                        tempAbsentSeats = tempAbsentSeats.filter(n => n !== i);
+                    } else {
+                        tempAbsentSeats.push(i);
+                    }
+                    renderSeatGrid();
+                };
+                els.seatGrid.appendChild(btn);
+            }
+        }
+
+        function confirmAbsentModal() {
+            currentData.absentSeats = [...tempAbsentSeats];
+            currentData.absentText = ""; // 如果使用了新系統，清空舊的文字輸入紀錄
+            closeAbsentModal();
+            saveData();
+            renderSetupUI();
+            renderDashboardUI();
+        }
 
         // --- FONT SCALING LOGIC ---
         function applyFontScales() {
@@ -563,10 +576,8 @@
 
         function formatVerticalText(text) {
             if (writingMode === 'horizontal') return null; 
-            
             const fragment = document.createDocumentFragment();
             const parts = text.split(/([a-zA-Z0-9.]+)/g);
-            
             parts.forEach(part => {
                 if (/^[a-zA-Z0-9.]+$/.test(part)) {
                     const span = document.createElement('span');
@@ -593,9 +604,9 @@
             if(stored) allLocalData = JSON.parse(stored);
             loadDataForDate(currentDateStr);
 
-            if (typeof firebase !== 'undefined' && Object.keys(userFirebaseConfig).length > 0) {
+            if (typeof firebase !== 'undefined') {
                 try {
-                    firebase.initializeApp(userFirebaseConfig);
+                    if (!firebase.apps.length) firebase.initializeApp(userFirebaseConfig);
                     auth = firebase.auth();
                     db = firebase.firestore();
                     auth.onAuthStateChanged((u) => {
@@ -611,8 +622,7 @@
             currentDateStr = date;
             els.setupDatePicker.value = date;
             
-            // Reset view
-            currentData = { leftList: [], rightList: [], absentText: "", dutyText: "" };
+            currentData = { leftList: [], rightList: [], absentText: "", dutyText: "", absentSeats: [] };
 
             if(isCloud && user) {
                 if(unsubscribe) unsubscribe();
@@ -635,7 +645,6 @@
             showSaving();
             if(isCloud && user) {
                 const docRef = db.collection('users').doc(user.uid).collection('board_records').doc(currentDateStr);
-                // 移除 { merge: true } 以確保空陣列能正確覆寫雲端上的資料
                 docRef.set(currentData);
             } else {
                 allLocalData[currentDateStr] = currentData;
@@ -655,23 +664,34 @@
 
             const homeworkRef = db.collection('users').doc(user.uid).collection('daily_records').doc(currentDateStr);
 
+            // 當同步時，也將當天的請假名單一併丟過去，讓作業系統可以直接鎖定
             homeworkRef.set({
-                assignments: firebase.firestore.FieldValue.arrayUnion(newAssignment)
+                assignments: firebase.firestore.FieldValue.arrayUnion(newAssignment),
+                absentSeats: currentData.absentSeats || [] 
             }, { merge: true })
             .then(() => {
-                console.log(`✅ 已同步作業 "${taskName}" 到作業系統`);
                 showSaving("已同步至作業系統！");
             })
             .catch((e) => {
-                console.error("同步失敗:", e);
                 alert("同步至作業系統失敗，請檢查網路。");
             });
         }
 
         // --- RENDER ---
         function renderSetupUI() {
-            els.absentInput.value = currentData.absentText || "";
             els.dutyInput.value = currentData.dutyText || "";
+            
+            // 顯示選擇的請假座號
+            if (currentData.absentSeats && currentData.absentSeats.length > 0) {
+                els.setupAbsentDisplay.textContent = currentData.absentSeats.sort((a,b)=>a-b).join('、') + " 號";
+                els.setupAbsentDisplay.style.color = '#e74c3c';
+            } else if (currentData.absentText) { // 兼容舊版資料
+                els.setupAbsentDisplay.textContent = currentData.absentText;
+                els.setupAbsentDisplay.style.color = '#7f8c8d';
+            } else {
+                els.setupAbsentDisplay.textContent = "全勤";
+                els.setupAbsentDisplay.style.color = '#27ae60';
+            }
             
             els.leftSetupList.innerHTML = '';
             (currentData.leftList || []).forEach((item, idx) => {
@@ -705,7 +725,17 @@
             els.dayDisplay.textContent = days[dateObj.getDay()];
 
             els.displayDuty.textContent = currentData.dutyText || "無";
-            els.displayAbsent.textContent = currentData.absentText ? `請假：${currentData.absentText}` : "全勤";
+            
+            // 黑板上的請假顯示
+            let absentDisplay = "全勤";
+            if (currentData.absentSeats && currentData.absentSeats.length > 0) {
+                absentDisplay = `請假：${currentData.absentSeats.sort((a,b)=>a-b).join('、')}號`;
+            } else if (currentData.absentText) {
+                absentDisplay = `請假：${currentData.absentText}`; // 兼容舊版
+            }
+            els.displayAbsent.textContent = absentDisplay;
+            if (absentDisplay === "全勤") els.displayAbsent.style.color = 'rgba(255,255,255,0.5)';
+            else els.displayAbsent.style.color = '#ff6b6b';
             
             renderBoardList(els.displayLeft, currentData.leftList, "(無提醒)");
             renderBoardList(els.displayRight, currentData.rightList, "(今日無作業)");
@@ -770,9 +800,6 @@
                 currentData.leftList.splice(idx, 1);
             } else {
                 currentData.rightList.splice(idx, 1);
-                if(isCloud) {
-                    alert("已從看板刪除此項目。\n\n⚠️ 溫馨提醒：\n如果您稍早有將此項目「同步到作業繳交系統」，請您前往【作業繳交紀錄 Web App】點擊該作業旁邊的「紅色垃圾桶 🗑️」來進行刪除喔！\n(為保護學生的點名紀錄不被誤刪，看板不支援自動刪除作業系統內的項目)");
-                }
             }
             saveData();
             renderSetupUI();
@@ -788,10 +815,6 @@
                 list[idx] = newVal.trim();
                 saveData();
                 renderSetupUI();
-                
-                if (side === 'right' && isCloud) {
-                    showSaving("看板已更新！(若要更改作業名稱，請至作業系統修改)");
-                }
             }
         }
 
@@ -807,12 +830,9 @@
             loadDataForDate(newDateStr);
         }
 
-        // Setup Listeners
         els.setupDatePicker.addEventListener('change', (e) => loadDataForDate(e.target.value));
-        els.absentInput.addEventListener('change', () => { currentData.absentText = els.absentInput.value; saveData(); });
         els.dutyInput.addEventListener('change', () => { currentData.dutyText = els.dutyInput.value; saveData(); });
 
-        // Cloud Auth
         window.doLogin = function() {
             if (window.location.protocol === 'file:') return alert("請上傳至 Netlify！");
             const p = new firebase.auth.GoogleAuthProvider();
@@ -847,7 +867,6 @@
             setTimeout(() => els.saveIndicator.classList.remove('show'), 2000);
         }
 
-        // Misc
         document.getElementById('enter-dashboard-btn').addEventListener('click', () => {
             els.setupScreen.classList.remove('active');
             els.dashboardScreen.classList.add('active');
